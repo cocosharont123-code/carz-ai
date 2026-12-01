@@ -11,6 +11,7 @@ import {
 } from "@/components/carzbot/chat-motion";
 import { useKeyboardInset } from "@/components/carzbot/use-keyboard-inset";
 import { useDictation } from "@/components/carzbot/use-dictation";
+import { CarzBotMark } from "@/components/carzbot/carzbot-mark";
 
 /**
  * CarzBot, as a chat.
@@ -279,13 +280,11 @@ export function CarzBotChat() {
           under it. Centred rather than left-aligned because the app's back
           button already floats in the top-left corner.
       
-          The mark is CarzBot's own: a white tile with two eyes, drawn to
-          the one supplied. No rounding class on it -- the shape and its
-          shadow are in the image's alpha, and a CSS radius on top would cut
-          the corners off a tile that already has them. */}
+          The mark blinks, and while an answer is on its way its eyes
+          glance about -- so the header itself says the thing is working,
+          with no second indicator to put anywhere. */}
       <header className="sticky top-0 z-10 -mx-5 flex items-center justify-center gap-2 bg-background/85 px-5 py-2.5 backdrop-blur-xl">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/carzbot-mark.png" alt="" className="h-7 w-7" />
+        <CarzBotMark size={28} thinking={busy} />
         <span className="text-[17px] font-semibold text-foreground">CarzBot</span>
       </header>
 
@@ -293,8 +292,7 @@ export function CarzBotChat() {
         /* The empty screen the other two use: the mark, large and centred,
            one line under it, and the box. Nothing else to tap. */
         <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/carzbot-mark.png" alt="" className="h-16 w-16" />
+          <CarzBotMark size={64} />
           {/* Triple-tap toggles the viewport readout. Temporary, and the
               only way to see these numbers on a device with no inspector. */}
           <h1 onClick={onHeadingTap} className="mt-4 text-[24px] font-semibold leading-tight text-foreground">

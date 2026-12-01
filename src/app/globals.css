@@ -1607,3 +1607,70 @@ html[data-splash="done"] .launch-splash {
     font-size: max(16px, 1em);
   }
 }
+
+/* --- CarzBot's face -------------------------------------------------------
+
+   Two transforms on two small shapes. §1: nothing here touches layout, and
+   the drop shadow is static -- it is the tile's own edge, not an effect that
+   moves. */
+.carzbot-face {
+  filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.25));
+}
+
+.carzbot-eye {
+  fill: #000;
+  /* SVG needs telling what the transform is relative to before a scale
+     about the centre means anything. */
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: carz-blink 6.4s infinite;
+}
+
+/* A long cycle with the blink at the end of it, and a second one just
+   after: an eye that shuts on a perfect metronome reads as a spinner. */
+@keyframes carz-blink {
+  0%,
+  88%,
+  100% {
+    transform: scaleY(1);
+  }
+  90%,
+  92.5% {
+    transform: scaleY(0.12);
+  }
+  91% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.12);
+  }
+  97% {
+    transform: scaleY(1);
+  }
+}
+
+/* Thinking: the eyes glance about. The pair moves as one, so the two keep
+   their spacing the way a pair of eyes does. */
+.carzbot-face.is-thinking .carzbot-eyes {
+  animation: carz-glance 2.4s ease-in-out infinite;
+}
+
+@keyframes carz-glance {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-5px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .carzbot-eye,
+  .carzbot-face.is-thinking .carzbot-eyes {
+    animation: none;
+  }
+}
