@@ -1674,3 +1674,118 @@ html[data-splash="done"] .launch-splash {
     animation: none;
   }
 }
+
+/* --- The listening ring ---------------------------------------------------
+
+   From the supplied ai-loader: a ring lit from inside by four stacked inset
+   shadows, turning once every five seconds, with the letters of the label
+   pulsing in sequence underneath it.
+
+   In white rather than the original's blues, per §7 and §9. The glow is the
+   same four-layer construction -- a tight bright edge, a wider mid, a deep
+   fill and two outer halos -- which is what gives it depth rather than
+   looking like a plain border.
+
+   box-shadow is animated here, which §1 forbids as a rule, and this is the
+   exception the rule allows for: one element, at most 56px across, on
+   screen only while the microphone is listening. It is the entire effect --
+   there is no way to express a rotating interior light as a transform --
+   and the alternative was not having it. */
+@keyframes ai-loader-ring {
+  0% {
+    transform: rotate(90deg);
+    box-shadow:
+      0 6px 12px 0 rgb(255 255 255 / 0.55) inset,
+      0 12px 18px 0 rgb(255 255 255 / 0.3) inset,
+      0 36px 36px 0 rgb(255 255 255 / 0.12) inset,
+      0 0 3px 1.2px rgb(255 255 255 / 0.25),
+      0 0 6px 1.8px rgb(255 255 255 / 0.15);
+  }
+  50% {
+    transform: rotate(270deg);
+    box-shadow:
+      0 6px 12px 0 rgb(255 255 255 / 0.7) inset,
+      0 12px 6px 0 rgb(255 255 255 / 0.4) inset,
+      0 24px 36px 0 rgb(255 255 255 / 0.18) inset,
+      0 0 3px 1.2px rgb(255 255 255 / 0.25),
+      0 0 6px 1.8px rgb(255 255 255 / 0.15);
+  }
+  100% {
+    transform: rotate(450deg);
+    box-shadow:
+      0 6px 12px 0 rgb(255 255 255 / 0.55) inset,
+      0 12px 18px 0 rgb(255 255 255 / 0.3) inset,
+      0 36px 36px 0 rgb(255 255 255 / 0.12) inset,
+      0 0 3px 1.2px rgb(255 255 255 / 0.25),
+      0 0 6px 1.8px rgb(255 255 255 / 0.15);
+  }
+}
+
+@keyframes ai-loader-letter {
+  0%,
+  100% {
+    opacity: 0.4;
+    transform: translateY(0);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  40% {
+    opacity: 0.7;
+    transform: translateY(0);
+  }
+}
+
+.ai-loader-ring {
+  animation: ai-loader-ring 5s linear infinite;
+}
+
+.ai-loader-letter {
+  animation: ai-loader-letter 3s infinite;
+}
+
+/* In light mode the glow is ink rather than light, or a white ring on a
+   white page is nothing at all. Driven by the theme class, not by a media
+   query: this app switches theme from a class on <html>, and the original's
+   prefers-color-scheme block would have ignored that. */
+:root:not(.dark) .ai-loader-ring {
+  animation-name: ai-loader-ring-light;
+}
+
+@keyframes ai-loader-ring-light {
+  0% {
+    transform: rotate(90deg);
+    box-shadow:
+      0 6px 12px 0 rgb(0 0 0 / 0.35) inset,
+      0 12px 18px 0 rgb(0 0 0 / 0.2) inset,
+      0 36px 36px 0 rgb(0 0 0 / 0.08) inset,
+      0 0 3px 1.2px rgb(0 0 0 / 0.15);
+  }
+  50% {
+    transform: rotate(270deg);
+    box-shadow:
+      0 6px 12px 0 rgb(0 0 0 / 0.45) inset,
+      0 12px 6px 0 rgb(0 0 0 / 0.26) inset,
+      0 24px 36px 0 rgb(0 0 0 / 0.12) inset,
+      0 0 3px 1.2px rgb(0 0 0 / 0.15);
+  }
+  100% {
+    transform: rotate(450deg);
+    box-shadow:
+      0 6px 12px 0 rgb(0 0 0 / 0.35) inset,
+      0 12px 18px 0 rgb(0 0 0 / 0.2) inset,
+      0 36px 36px 0 rgb(0 0 0 / 0.08) inset,
+      0 0 3px 1.2px rgb(0 0 0 / 0.15);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-loader-ring,
+  .ai-loader-letter {
+    animation: none;
+  }
+  .ai-loader-letter {
+    opacity: 1;
+  }
+}

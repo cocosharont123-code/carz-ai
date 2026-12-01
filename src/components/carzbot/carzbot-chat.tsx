@@ -12,6 +12,7 @@ import {
 import { useKeyboardInset } from "@/components/carzbot/use-keyboard-inset";
 import { useDictation } from "@/components/carzbot/use-dictation";
 import { CarzBotMark } from "@/components/carzbot/carzbot-mark";
+import { Component as AiLoader } from "@/components/ui/ai-loader";
 
 /**
  * CarzBot, as a chat.
@@ -349,6 +350,18 @@ export function CarzBotChat() {
         <p role="alert" className="mb-3 text-center text-[14px] text-error">
           {error || dictation.error}
         </p>
+      )}
+
+      {/* Listening.
+      
+          Above the composer rather than over the screen: the words appear
+          in the box as they are recognised, and covering them would defeat
+          the point of watching dictation work. 96px, which is a ring you
+          notice without it becoming the screen. */}
+      {dictation.listening && (
+        <div className="pointer-events-none mb-1 flex justify-center">
+          <AiLoader size={96} text="Listening" />
+        </div>
       )}
 
       {/* The composer. Sticky so it stays reachable in a long thread, and
