@@ -52,6 +52,22 @@ export function KeyboardManager() {
     let keyboard = 0;
 
     const shell = () => document.getElementById("app");
+    /** Pixels the shell is lifted so a field can clear the keys. */
+    let shift = 0;
+
+    /**
+     * One transform for both jobs.
+     *
+     * The pan counter-offset pushes the shell down; the lift pulls it up.
+     * Written together because they are the same property, and two
+     * writers would mean whichever ran last won.
+     */
+    const place = (pan: number) => {
+      const app = shell();
+      if (!app) return;
+      const y = pan - shift;
+      app.style.transform = y ? `translate3d(0, ${y}px, 0)` : "";
+    };
 
     /**
      * Undo the system scroll.
@@ -63,10 +79,7 @@ export function KeyboardManager() {
      */
     const hold = () => {
       if (window.scrollY !== 0) window.scrollTo(0, 0);
-      const app = shell();
-      if (!app) return;
-      const pan = keyboard > 0 && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0;
-      app.style.transform = pan ? `translate3d(0, ${pan}px, 0)` : "";
+      place(keyboard > 0 && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0);
     };
 
     /**
@@ -80,10 +93,37 @@ export function KeyboardManager() {
     const reveal = () => {
       const el = document.activeElement;
       if (!isField(el) || !keyboard) return;
+      let hidden = Math.round(
+        el.getBoundingClientRect().bottom - (window.innerHeight - keyboard) + GAP,
+      );
+      if (hidden <= 0) return;
+
+      /**
+       * Scroll first, lift second.
+       *
+       * Scrolling the screen's own <main> is the better move when there is
+       * room for it: content moves and the chrome around it does not. But
+       * plenty of screens do not scroll at all -- sign-in is a form
+       * centred in a box the size of the window -- and on those, scrolling
+       * achieves nothing.
+       *
+       * That was a real regression and not a theoretical one: cancelling
+       * the system scroll without replacing it left the password field
+       * behind the keyboard on the sign-in screen, which is worse than the
+       * jump it was meant to fix. Whatever scrolling cannot cover, the
+       * shell is lifted by.
+       */
       const scroller = el.closest("main");
-      if (!(scroller instanceof HTMLElement)) return;
-      const hidden = el.getBoundingClientRect().bottom - (window.innerHeight - keyboard) + GAP;
-      if (hidden > 0) scroller.scrollTop += hidden;
+      if (scroller instanceof HTMLElement) {
+        const room = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
+        const scrolled = Math.max(0, Math.min(hidden, room));
+        scroller.scrollTop += scrolled;
+        hidden -= scrolled;
+      }
+      if (hidden > 0) {
+        shift = hidden;
+        place(keyboard > 0 && vv.offsetTop > 0 ? Math.round(vv.offsetTop) : 0);
+      }
     };
 
     const measure = () => {
@@ -92,6 +132,8 @@ export function KeyboardManager() {
       const next = raw > KEYBOARD_FLOOR ? raw : 0;
       const changed = next !== keyboard;
       keyboard = next;
+      // A keyboard on its way down takes the lift with it.
+      if (!keyboard) shift = 0;
       if (changed) {
         root.style.setProperty("--kb", `${keyboard}px`);
         root.style.setProperty("--kb-closed", keyboard ? "0" : "1");
@@ -108,6 +150,7 @@ export function KeyboardManager() {
       // Explicit rather than measured: after a dismissal iOS can still
       // report a viewport with a keyboard in it.
       keyboard = 0;
+      shift = 0;
       root.style.setProperty("--kb", "0px");
       root.style.setProperty("--kb-closed", "1");
       const app = shell();

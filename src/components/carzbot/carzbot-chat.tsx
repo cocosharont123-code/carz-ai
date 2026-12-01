@@ -1,7 +1,7 @@
 "use client";
 
 import { memo, useCallback, useEffect, useRef, useState } from "react";
-import { ArrowUp, Gauge, Wrench, BadgeDollarSign, GitCompareArrows } from "lucide-react";
+import { ArrowUp, Mic, Square } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Markdown } from "@/components/carzbot/markdown";
 import {
@@ -10,6 +10,7 @@ import {
   useTypedStream,
 } from "@/components/carzbot/chat-motion";
 import { useKeyboardInset } from "@/components/carzbot/use-keyboard-inset";
+import { useDictation } from "@/components/carzbot/use-dictation";
 
 /**
  * CarzBot, as a chat.
@@ -21,11 +22,14 @@ import { useKeyboardInset } from "@/components/carzbot/use-keyboard-inset";
  * follow-up. This is a thread.
  *
  * The shape is the composer that came with the request: a rounded box with the
- * field inside it and the send button in its own row underneath, with starter
- * prompts below that while the thread is empty. Built on this app's own glass
- * and tokens rather than the `bg-neutral-900` the reference hardcodes, and
- * without the attach button -- CarzBot takes text, photographs go to Spot, and
- * a paperclip that opens nothing is worse than no paperclip.
+ * field inside it and the send button in its own row underneath. Built on this
+ * app's own glass and tokens rather than the `bg-neutral-900` the reference
+ * hardcodes, and without the attach button -- CarzBot takes text, photographs
+ * go to Spot, and a paperclip that opens nothing is worse than no paperclip.
+ *
+ * The four starter chips are gone by request. The empty screen is the
+ * heading, the line under it and the box: nothing to tap but the thing you
+ * were going to tap anyway.
  */
 
 type Turn = { role: "user" | "assistant"; content: string };
@@ -51,7 +55,12 @@ const Thread = memo(function Thread({ turns }: { turns: Turn[] }) {
             {t.content}
           </p>
         ) : (
-          <div key={i} className="msg-in glass-card max-w-[92%] space-y-3 rounded-card px-4 py-3">
+          /* No bubble on the assistant's side. Both of the other two set
+             the answer as plain text on the page and keep the pill for the
+             person asking, which is what makes a long answer readable --
+             a glass card around four paragraphs is a box you read inside a
+             box. */
+          <div key={i} className="msg-in max-w-full space-y-3">
             <Markdown text={t.content} />
           </div>
         ),
@@ -82,13 +91,6 @@ function ThinkingDots() {
     </span>
   );
 }
-
-const STARTERS = [
-  { icon: GitCompareArrows, label: "GT3 RS or 911 Turbo S?" },
-  { icon: BadgeDollarSign, label: "What's an E46 M3 worth now?" },
-  { icon: Wrench, label: "What goes wrong on an F-Type?" },
-  { icon: Gauge, label: "Fastest car under $50k?" },
-] as const;
 
 /**
  * Grow with the text, up to a point.
@@ -146,6 +148,7 @@ export function CarzBotChat() {
   }, []);
 
   const { shell: shellRef, onHeadingTap, debug, debugVisible } = useKeyboardInset(onKeyboard);
+  const dictation = useDictation(setValue);
   const reduced = useReducedMotion();
   /** The answer being typed out; "" while the dots are up. */
   const stream = useTypedStream(reduced);
@@ -271,14 +274,33 @@ export function CarzBotChat() {
     // The page's <main> is the scroller (§4). The composer sticks to its
     // bottom rather than the thread getting a scroller of its own.
     <div ref={shellRef} className="carzbot-screen flex min-h-full flex-col px-5 pb-4">
+      {/* The header the other two assistants use: a small round mark and the
+          agent's name, centred, held at the top while the thread scrolls
+          under it. Centred rather than left-aligned because the app's back
+          button already floats in the top-left corner.
+      
+          The mark is the Carz AI app icon at 28px. There is no wordmark or
+          dedicated logo file in this repo -- the only other candidate is the
+          stand-in I drew for the launch splash, and the app icon is the real
+          thing. */}
+      <header className="sticky top-0 z-10 -mx-5 flex items-center justify-center gap-2 bg-background/85 px-5 py-2.5 backdrop-blur-xl">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src="/icon-192.png" alt="" className="h-7 w-7 rounded-full" />
+        <span className="text-[17px] font-semibold text-foreground">CarzBot</span>
+      </header>
+
       {empty ? (
+        /* The empty screen the other two use: the mark, large and centred,
+           one line under it, and the box. Nothing else to tap. */
         <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/icon-192.png" alt="" className="h-14 w-14 rounded-[28%]" />
           {/* Triple-tap toggles the viewport readout. Temporary, and the
               only way to see these numbers on a device with no inspector. */}
-          <h1 onClick={onHeadingTap} className="display text-[34px] leading-tight">
+          <h1 onClick={onHeadingTap} className="mt-4 text-[24px] font-semibold leading-tight text-foreground">
             What can I tell you?
           </h1>
-          <p className="mt-3 max-w-[18rem] text-[15px] leading-relaxed text-[var(--color-secondary-text)]">
+          <p className="mt-2 max-w-[18rem] text-[15px] leading-relaxed text-[var(--color-secondary-text)]">
             Specs, values, what to look for, how to tell two cars apart.
           </p>
         </div>
@@ -295,7 +317,7 @@ export function CarzBotChat() {
               question, which is well inside the 100ms the brief asks for --
               no timer, because a timer is a way of being late on purpose. */}
           {busy && (
-            <div className="msg-in glass-card max-w-[92%] space-y-3 rounded-card px-4 py-3">
+            <div className="msg-in max-w-full space-y-3">
               {stream.text ? (
                 <div className="crossfade-in">
                   <div className="space-y-3">
@@ -325,9 +347,9 @@ export function CarzBotChat() {
         </div>
       )}
 
-      {error && (
+      {(error || dictation.error) && (
         <p role="alert" className="mb-3 text-center text-[14px] text-error">
-          {error}
+          {error || dictation.error}
         </p>
       )}
 
@@ -340,7 +362,7 @@ export function CarzBotChat() {
             e.preventDefault();
             void send(value);
           }}
-          className="carzbot-box glass-card rounded-card"
+          className="carzbot-box relative glass-card rounded-card"
         >
           <label className="sr-only" htmlFor="carzbot-field">
             Ask CarzBot anything
@@ -362,15 +384,47 @@ export function CarzBotChat() {
             placeholder="Ask CarzBot anything…"
             rows={1}
             // 16px minimum, or iOS zooms the page when the field takes focus.
-            className="w-full resize-none bg-transparent px-4 pt-3.5 text-[16px] leading-relaxed text-foreground outline-none placeholder:text-[var(--color-muted-text)]"
+            // pr-14 keeps the text clear of the send button now that the
+            // button is inside the field's row.
+            // pr-24 clears both controls; pr-14 was written for one.
+            className="w-full resize-none bg-transparent py-3.5 pl-4 pr-24 text-[16px] leading-relaxed text-foreground outline-none placeholder:text-[var(--color-muted-text)]"
           />
-          <div className="flex items-center justify-end px-2.5 pb-2.5">
+          {/* The controls sit in the field's own row, on the right, rather
+              than on a row of their own underneath.
+          
+              The positioning lives on this wrapper and not on the buttons
+              themselves: `.glass-chip` declares position:relative unlayered
+              in globals.css, which outranks Tailwind's `absolute`, so a
+              chip-styled button cannot position itself. It fell into the
+              flow at the bottom-left and made the box 96px tall. */}
+          <span className="absolute bottom-[7px] right-[7px] flex items-center gap-1.5">
+            {dictation.supported && (
+              <button
+                type="button"
+                onClick={() => (dictation.listening ? dictation.stop() : dictation.start(value))}
+                aria-label={dictation.listening ? "Stop dictating" : "Dictate your question"}
+                aria-pressed={dictation.listening}
+                className={cn(
+                  "press flex h-9 w-9 items-center justify-center rounded-full transition-colors",
+                  dictation.listening
+                    ? "bg-carz text-carz-ink"
+                    : "glass-chip text-[var(--color-secondary-text)]",
+                )}
+              >
+                {dictation.listening ? (
+                  <Square className="h-[15px] w-[15px] fill-current" strokeWidth={0} aria-hidden />
+                ) : (
+                  <Mic className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
+                )}
+              </button>
+            )}
+
             <button
               type="submit"
               disabled={!value.trim() || busy}
               aria-label="Send"
               className={cn(
-                "press flex h-11 w-11 items-center justify-center rounded-full transition-colors",
+                "press flex h-9 w-9 items-center justify-center rounded-full transition-colors",
                 value.trim() && !busy
                   ? "bg-carz text-carz-ink"
                   : "glass-chip text-[var(--color-muted-text)]",
@@ -378,33 +432,8 @@ export function CarzBotChat() {
             >
               <ArrowUp className="h-[18px] w-[18px]" strokeWidth={2.25} aria-hidden />
             </button>
-          </div>
+          </span>
         </form>
-
-        {/* Starters, while there is nothing to read. They fill the box and
-            send in one tap -- a chip that only types a noun leaves you to
-            write the rest of the question yourself. */}
-        {empty && (
-          // Full-width rows rather than the reference's centred pills: these
-          // are whole questions, and four pills of four different widths
-          // stacked up the middle of a phone screen is a ragged edge on both
-          // sides. One column, one gutter, left-aligned like every other list
-          // in the app.
-          <div className="mt-3 space-y-2">
-            {STARTERS.map(({ icon: Icon, label }) => (
-              <button
-                key={label}
-                type="button"
-                onClick={() => void send(label)}
-                disabled={busy}
-                className="press glass-chip flex min-h-11 w-full items-center gap-3 rounded-full px-4 text-left text-[14px] font-medium text-foreground disabled:opacity-50"
-              >
-                <Icon className="h-4 w-4 shrink-0 text-[var(--color-muted-text)]" strokeWidth={1.75} aria-hidden />
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
       </div>
     </div>
   );
