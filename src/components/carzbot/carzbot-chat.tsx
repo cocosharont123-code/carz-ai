@@ -279,13 +279,13 @@ export function CarzBotChat() {
           under it. Centred rather than left-aligned because the app's back
           button already floats in the top-left corner.
       
-          The mark is the Carz AI app icon at 28px. There is no wordmark or
-          dedicated logo file in this repo -- the only other candidate is the
-          stand-in I drew for the launch splash, and the app icon is the real
-          thing. */}
+          The mark is CarzBot's own: a white tile with two eyes, drawn to
+          the one supplied. No rounding class on it -- the shape and its
+          shadow are in the image's alpha, and a CSS radius on top would cut
+          the corners off a tile that already has them. */}
       <header className="sticky top-0 z-10 -mx-5 flex items-center justify-center gap-2 bg-background/85 px-5 py-2.5 backdrop-blur-xl">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/icon-192.png" alt="" className="h-7 w-7 rounded-full" />
+        <img src="/carzbot-mark.png" alt="" className="h-7 w-7" />
         <span className="text-[17px] font-semibold text-foreground">CarzBot</span>
       </header>
 
@@ -294,7 +294,7 @@ export function CarzBotChat() {
            one line under it, and the box. Nothing else to tap. */
         <div className="flex flex-1 flex-col items-center justify-center py-10 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon-192.png" alt="" className="h-14 w-14 rounded-[28%]" />
+          <img src="/carzbot-mark.png" alt="" className="h-16 w-16" />
           {/* Triple-tap toggles the viewport readout. Temporary, and the
               only way to see these numbers on a device with no inspector. */}
           <h1 onClick={onHeadingTap} className="mt-4 text-[24px] font-semibold leading-tight text-foreground">
