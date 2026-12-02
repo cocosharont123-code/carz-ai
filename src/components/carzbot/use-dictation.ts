@@ -9,11 +9,11 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
  * webkit prefix and Chrome since forever. No dependency, no audio upload,
  * no API cost: the recognition runs in the browser and hands back text.
  *
- * What it does *not* do is send. A misheard question sent automatically is
- * a question you have to watch fail and then retype, so the words land in
- * the composer where they can be read, fixed and sent -- or abandoned. The
- * field is the same one the keyboard writes to, so everything downstream
- * is unchanged.
+ * It sends when you stop talking. A second of silence ends the question --
+ * and only a second of *real* silence: every interim result pushes the
+ * clock back, so the pauses inside a sentence ("what's a... Zonda worth")
+ * never split it in two. One utterance is one message however many times
+ * you hesitate in the middle of it.
  *
  * Interim results are written as they arrive, which is what makes it feel
  * like dictation rather than a wait: the sentence assembles and corrects
@@ -50,7 +50,19 @@ function ctor(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
-export function useDictation(onText: (text: string) => void) {
+/**
+ * How long a gap has to be before it counts as the end of a question.
+ *
+ * A second. Shorter and ordinary hesitation sends half a sentence; longer
+ * and you are left waiting, wondering whether it heard you.
+ */
+const SILENCE_MS = 1000;
+
+export function useDictation(
+  onText: (text: string) => void,
+  /** Called with the finished question once the speaker has stopped. */
+  onSettled?: (text: string) => void,
+) {
   /**
    * Whether this browser can listen.
    *
@@ -69,6 +81,10 @@ export function useDictation(onText: (text: string) => void) {
   const [listening, setListening] = useState(false);
   const [error, setError] = useState("");
   const engine = useRef<Recognition | null>(null);
+  const silence = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /** The newest transcript, for the timer to read when it fires. */
+  const latest = useRef("");
+  const settle = useRef(onSettled);
   /** What was in the box before speaking, so dictation appends rather than replaces. */
   const base = useRef("");
   const sink = useRef(onText);
@@ -78,11 +94,14 @@ export function useDictation(onText: (text: string) => void) {
   // reads this from its own callbacks anyway.
   useEffect(() => {
     sink.current = onText;
-  }, [onText]);
+    settle.current = onSettled;
+  }, [onText, onSettled]);
 
   useEffect(() => () => engine.current?.abort(), []);
 
   const stop = useCallback(() => {
+    if (silence.current) clearTimeout(silence.current);
+    silence.current = null;
     engine.current?.stop();
     setListening(false);
   }, []);
@@ -103,7 +122,29 @@ export function useDictation(onText: (text: string) => void) {
     rec.onresult = (e) => {
       let text = "";
       for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript;
-      sink.current(base.current + text);
+      const full = base.current + text;
+      latest.current = full;
+      sink.current(full);
+
+      /**
+       * Every result pushes the clock back.
+       *
+       * Which is what keeps one question in one message: the recogniser
+       * emits interim results continuously while you speak, so the timer
+       * can only reach a second during actual silence. Hesitate mid
+       * sentence and it simply restarts.
+       */
+      if (silence.current) clearTimeout(silence.current);
+      silence.current = setTimeout(() => {
+        silence.current = null;
+        const question = latest.current.trim();
+        if (!question) return;
+        // Stop first: the question has been asked, and a recogniser still
+        // running would put the answer's own words into the next one.
+        engine.current?.stop();
+        setListening(false);
+        settle.current?.(question);
+      }, SILENCE_MS);
     };
     rec.onerror = (e) => {
       // "no-speech" and "aborted" are ordinary endings, not failures.
@@ -116,7 +157,11 @@ export function useDictation(onText: (text: string) => void) {
       }
       setListening(false);
     };
-    rec.onend = () => setListening(false);
+    rec.onend = () => {
+      if (silence.current) clearTimeout(silence.current);
+      silence.current = null;
+      setListening(false);
+    };
 
     engine.current = rec;
     try {

@@ -13,6 +13,9 @@ import { useKeyboardInset } from "@/components/carzbot/use-keyboard-inset";
 import { useDictation } from "@/components/carzbot/use-dictation";
 import { CarzBotMark } from "@/components/carzbot/carzbot-mark";
 import { Component as AiLoader } from "@/components/ui/ai-loader";
+import { ConversationProvider } from "@elevenlabs/react";
+import { useVoiceSession } from "@/components/carzbot/voice-session";
+import { VoiceOrbLive } from "@/components/carzbot/voice-orb-live";
 
 /**
  * CarzBot, as a chat.
@@ -118,7 +121,24 @@ function useAutoResize(min: number, max: number) {
   return { ref, resize };
 }
 
+/**
+ * The provider the voice hooks need.
+ *
+ * @elevenlabs/react keeps its conversation in context, and useConversation
+ * throws without it -- "useRegisterCallbacks must be used within a
+ * ConversationProvider", which turned up as a prerender failure rather
+ * than a type error. It wraps the whole screen rather than the composer
+ * because the transcript from a call lands in the thread above it.
+ */
 export function CarzBotChat() {
+  return (
+    <ConversationProvider>
+      <Chat />
+    </ConversationProvider>
+  );
+}
+
+function Chat() {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
@@ -150,7 +170,66 @@ export function CarzBotChat() {
   }, []);
 
   const { shell: shellRef, onHeadingTap, debug, debugVisible } = useKeyboardInset(onKeyboard);
-  const dictation = useDictation(setValue);
+  /**
+   * Dictation sends itself.
+   *
+   * A second of silence ends the question and it goes. Pauses inside a
+   * sentence never split it: every interim result from the recogniser
+   * pushes that clock back, so the timer can only run out during real
+   * silence, and one utterance stays one message however much you hesitate
+   * in the middle of it.
+   *
+   * `send` reads `value` through the ref it already keeps, so this does not
+   * need to be rebuilt on every keystroke.
+   */
+  const dictation = useDictation(
+    setValue,
+    useCallback((question: string) => {
+      void sendRef.current?.(question);
+    }, []),
+  );
+
+  /**
+   * The live conversation, and why it takes the microphone button.
+   *
+   * Dictation and a voice agent are two answers to "let me talk to it", and
+   * two microphones on one composer is a choice nobody wants to make. The
+   * agent is the better answer when it is available -- it replies out loud
+   * and can be interrupted -- so it gets the button, and dictation is what
+   * the button does when the agent is not configured. Neither needs a
+   * setting: the server knows which it can offer.
+   *
+   * What is said on both sides lands in the thread, so a spoken
+   * conversation leaves the same transcript as a typed one and the two can
+   * be mixed in a single thread.
+   */
+  const voice = useVoiceSession({
+    onUserSaid: useCallback((text: string) => {
+      setTurns((prev) => [...prev, { role: "user", content: text }]);
+    }, []),
+    onAgentSaid: useCallback((text: string) => {
+      setTurns((prev) => [...prev, { role: "assistant", content: text }]);
+    }, []),
+    onError: useCallback((message: string) => setError(message), []),
+  });
+  /**
+   * False until the server says otherwise, so the button never offers a
+   * conversation this deployment cannot hold. Until the answer lands it is
+   * dictation, which needs nothing from the server.
+   */
+  const [voiceOffered, setVoiceOffered] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    fetch("/api/carzbot/voice", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { configured: false }))
+      .then((d) => {
+        if (!cancelled) setVoiceOffered(!!d?.configured);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const reduced = useReducedMotion();
   /** The answer being typed out; "" while the dots are up. */
   const stream = useTypedStream(reduced);
@@ -270,6 +349,16 @@ export function CarzBotChat() {
     }
   }
 
+  /**
+   * The sender, held in a ref.
+   *
+   * Dictation's completion callback has to reach `send`, which is declared
+   * further down and closes over this render's state. A ref is what lets a
+   * callback created once call the newest one.
+   */
+  const sendRef = useRef<((text: string) => Promise<void>) | null>(null);
+  sendRef.current = send;
+
   const empty = turns.length === 0;
 
   return (
@@ -358,7 +447,20 @@ export function CarzBotChat() {
           in the box as they are recognised, and covering them would defeat
           the point of watching dictation work. 96px, which is a ring you
           notice without it becoming the screen. */}
-      {dictation.listening && (
+      {/* Two states, two visuals, for a reason.
+      
+          A live conversation gets the orb, which is driven by the actual
+          audio -- it swells for whichever side is speaking, so it shows
+          the turn-taking rather than announcing a mode. Dictation gets the
+          ring and its label, because dictation has nothing to visualise:
+          it only ever listens, and the word is the information. */}
+      {voice.live && (
+        <div className="pointer-events-none mb-1 flex justify-center">
+          <VoiceOrbLive level={voice.level} />
+        </div>
+      )}
+
+      {!voice.live && dictation.listening && (
         <div className="pointer-events-none mb-1 flex justify-center">
           <AiLoader size={96} text="Listening" />
         </div>
@@ -409,20 +511,37 @@ export function CarzBotChat() {
               chip-styled button cannot position itself. It fell into the
               flow at the bottom-left and made the box 96px tall. */}
           <span className="absolute bottom-[7px] right-[7px] flex items-center gap-1.5">
-            {dictation.supported && (
+            {(voiceOffered || dictation.supported) && (
               <button
                 type="button"
-                onClick={() => (dictation.listening ? dictation.stop() : dictation.start(value))}
-                aria-label={dictation.listening ? "Stop dictating" : "Dictate your question"}
-                aria-pressed={dictation.listening}
+                onClick={() => {
+                  if (voice.live) {
+                    voice.stop();
+                    return;
+                  }
+                  if (dictation.listening) {
+                    dictation.stop();
+                    return;
+                  }
+                  if (voiceOffered) void voice.start();
+                  else dictation.start(value);
+                }}
+                aria-label={
+                  voice.live || dictation.listening
+                    ? "Stop"
+                    : voiceOffered
+                      ? "Talk to CarzBot"
+                      : "Dictate your question"
+                }
+                aria-pressed={voice.live || dictation.listening}
                 className={cn(
                   "press flex h-9 w-9 items-center justify-center rounded-full transition-colors",
-                  dictation.listening
+                  voice.live || dictation.listening
                     ? "bg-carz text-carz-ink"
                     : "glass-chip text-[var(--color-secondary-text)]",
                 )}
               >
-                {dictation.listening ? (
+                {voice.live || dictation.listening ? (
                   <Square className="h-[15px] w-[15px] fill-current" strokeWidth={0} aria-hidden />
                 ) : (
                   <Mic className="h-[18px] w-[18px]" strokeWidth={2} aria-hidden />
