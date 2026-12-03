@@ -182,9 +182,47 @@ function Chat() {
    * `send` reads `value` through the ref it already keeps, so this does not
    * need to be rebuilt on every keystroke.
    */
+  /**
+   * Whether the question in flight was spoken.
+   *
+   * A spoken question gets a spoken answer; a typed one does not, because
+   * nobody types a question and expects the room to start talking. The flag
+   * is set by dictation's auto-send and read when the answer lands.
+   */
+  const askedAloud = useRef(false);
+
+  /**
+   * The answer, read out.
+   *
+   * One <audio> element reused rather than one per answer: a new element
+   * per reply leaks them, and on iOS the first play has to happen inside
+   * the gesture that started it -- the element is created on the tap that
+   * starts dictation, which is that gesture, and the same element can play
+   * again later without one.
+   */
+  const player = useRef<HTMLAudioElement | null>(null);
+  const speak = useCallback(async (text: string) => {
+    try {
+      const res = await fetch("/api/carzbot/speak", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const el = player.current ?? new Audio();
+      player.current = el;
+      el.src = URL.createObjectURL(blob);
+      await el.play().catch(() => {});
+    } catch {
+      /* no voice this time; the answer is on screen either way */
+    }
+  }, []);
+
   const dictation = useDictation(
     setValue,
     useCallback((question: string) => {
+      askedAloud.current = true;
       void sendRef.current?.(question);
     }, []),
   );
@@ -339,6 +377,10 @@ function Chat() {
        */
       setTurns([...next, { role: "assistant", content: full }]);
       stream.reset();
+      if (askedAloud.current) {
+        askedAloud.current = false;
+        void speak(full);
+      }
     } catch {
       setTurns(history);
       setValue(question);
@@ -473,6 +515,8 @@ function Chat() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            // Typed: the answer stays on the page.
+            askedAloud.current = false;
             void send(value);
           }}
           className="carzbot-box relative glass-card rounded-card"
